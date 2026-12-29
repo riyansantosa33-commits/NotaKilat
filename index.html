@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NotaKilat — Invoice & Tagihan WA</title>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --accent: #0f766e;
+      --accent-dark: #115e59;
+      --ok: #15803d;
+      --warn: #b45309;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    h1 { margin: 0 0 4px; font-size: 20px; }
+    .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+    .grid { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+    .full { grid-column: 1 / -1; }
+    label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-size: 14px;
+      background: #fff;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-wa { background: #16a34a; color: #fff; }
+    .btn-sec { background: #e2e8f0; color: var(--text); }
+    .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+    .stat small { color: var(--muted); display: block; }
+    .stat strong { font-size: 17px; }
+    .item-list { display: grid; gap: 8px; }
+    .item {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+      font-size: 13px;
+    }
+    .badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+    .lunas { background: #dcfce7; color: var(--ok); }
+    .belum { background: #fef3c7; color: var(--warn); }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff; padding: 0; }
+      .card { border: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card no-print">
+      <h1>NotaKilat</h1>
+      <p class="sub">Buat nota, simpan di HP, cetak PDF, kirim ke WhatsApp.</p>
+
+      <div class="summary">
+        <div class="stat"><small>Lunas</small><strong id="sumLunas">Rp0</strong></div>
+        <div class="stat"><small>Belum Lunas</small><strong id="sumBelum">Rp0</strong></div>
+      </div>
+
+      <form id="formNota">
+        <div class="grid">
+          <div class="full">
+            <label>Nama Usaha</label>
+            <input id="usaha" required placeholder="Contoh: Bengkel Jaya" />
+          </div>
+          <div>
+            <label>Nama Pelanggan</label>
+            <input id="pelanggan" required placeholder="Contoh: Budi" />
+          </div>
+          <div>
+            <label>No. WA Pelanggan</label>
+            <input id="wa" required placeholder="08123456789" />
+          </div>
+          <div>
+            <label>Item / Jasa</label>
+            <input id="item" required placeholder="Ganti oli + servis" />
+          </div>
+          <div>
+            <label>Total (Rp)</label>
+            <input id="total" type="number" min="0" required placeholder="150000" />
+          </div>
+          <div>
+            <label>Status</label>
+            <select id="status">
+              <option value="Belum Lunas">Belum Lunas</option>
+              <option value="Lunas">Lunas</option>
+            </select>
+          </div>
+          <div>
+            <label>Catatan</label>
+            <input id="catatan" placeholder="Jatuh tempo 3 hari" />
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn-primary" type="submit">Simpan Nota</button>
+          <button class="btn-wa" type="button" id="btnWa">Kirim ke WA</button>
+          <button class="btn-sec" type="button" onclick="window.print()">Cetak / PDF</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 10px;font-size:16px;">Riwayat Nota</h2>
+      <div id="daftar" class="item-list"></div>
+    </div>
+  </div>
+
+  <script>
+    const KEY = "notakilat_v1";
+    const fmt = n => "Rp" + Number(n || 0).toLocaleString("id-ID");
+    const load = () => JSON.parse(localStorage.getItem(KEY) || "[]");
+    const save = d => localStorage.setItem(KEY, JSON.stringify(d));
+
+    function normWa(num) {
+      let s = String(num || "").replace(/\D/g, "");
+      if (s.startsWith("0")) s = "62" + s.slice(1);
+      return s;
+    }
+
+    function getFormData() {
+      return {
+        id: Date.now(),
+        usaha: usaha.value.trim(),
+        pelanggan: pelanggan.value.trim(),
+        wa: wa.value.trim(),
+        item: item.value.trim(),
+        total: Number(total.value || 0),
+        status: status.value,
+        catatan: catatan.value.trim()
+      };
+    }
+
+    function render() {
+      const data = load();
+      const lunas = data.filter(x => x.status === "Lunas").reduce((a, b) => a + b.total, 0);
+      const belum = data.filter(x => x.status !== "Lunas").reduce((a, b) => a + b.total, 0);
+      sumLunas.textContent = fmt(lunas);
+      sumBelum.textContent = fmt(belum);
+
+      daftar.innerHTML = data.length ? data.map(d => `
+        <div class="item">
+          <div>
+            <strong>${d.pelanggan}</strong> — ${d.item}<br>
+            <small>${d.usaha} • ${fmt(d.total)} ${d.catatan ? "• " + d.catatan : ""}</small>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span class="badge ${d.status === "Lunas" ? "lunas" : "belum"}">${d.status}</span>
+            <button class="btn-sec no-print" style="padding:6px 10px;font-size:12px;" onclick="toggleStatus(${d.id})">Ubah</button>
+          </div>
+        </div>
+      `).join("") : "<small style='color:#64748b'>Belum ada nota.</small>";
+    }
+
+    window.toggleStatus = function(id) {
+      const data = load().map(d => d.id === id ? { ...d, status: d.status === "Lunas" ? "Belum Lunas" : "Lunas" } : d);
+      save(data);
+      render();
+    };
+
+    formNota.addEventListener("submit", e => {
+      e.preventDefault();
+      const d = getFormData();
+      const data = load();
+      data.unshift(d);
+      save(data);
+      render();
+      formNota.reset();
+    });
+
+    btnWa.addEventListener("click", () => {
+      const d = getFormData();
+      const num = normWa(d.wa);
+      const text = encodeURIComponent(
+        `Halo ${d.pelanggan}, nota dari *${d.usaha || "Usaha"}*\nItem: ${d.item}\nTotal: *${fmt(d.total)}*\nStatus: ${d.status}${d.catatan ? "\nCatatan: " + d.catatan : ""}`
+      );
+      window.open(`https://wa.me/${num}?text=${text}`, "_blank");
+    });
+
+    render();
+  </script>
+</body>
+</html>
